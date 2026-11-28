@@ -1,5 +1,5 @@
-FROM cr.yandex/mirror/library/python:3.11-alpine
+FROM cr.yandex/mirror/library/alpine:latest
+RUN apk add --no-cache python3 py3-flask py3-redis
 WORKDIR /app
-RUN pip install --no-cache-dir flask redis
 COPY app.py .
-CMD ["python", "app.py"]
+CMD ["python3", "app.py"]
