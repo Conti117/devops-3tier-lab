@@ -11,47 +11,31 @@ env:
   IMAGE_PREFIX: ${{ github.repository }}
 
 jobs:
-  # 1. Валидация Terraform, Ansible и Kubernetes-манифестов
-  validate-iac:
-    name: Validate IaC & Manifests
+  # 1. Проверка синтаксиса Docker Compose, YAML и кода
+  validate-config:
+    name: Validate Compose & Configs
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: 1.9.8
+      - name: Validate docker-compose.yml
+        run: docker compose config -q
 
-      - name: Terraform Format & Validate
-        run: |
-          if [ -d "terraform" ]; then
-            cd terraform
-            terraform fmt -check -recursive || true
-            terraform init -backend=false
-            terraform validate
-          fi
-
-      - name: Setup Python for Linters
+      - name: Setup Python & YAML Linter
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
-      - name: Install & Run Ansible/YAML Linters
+      - name: Run yamllint
         run: |
-          pip install ansible-lint yamllint
-          if [ -d "ansible" ]; then
-            ansible-lint ansible/ || true
-          fi
-          if [ -d "k8s" ]; then
-            yamllint -d "{extends: relaxed, rules: {line-length: {max: 140}}}" k8s/
-          fi
+          pip install yamllint
+          yamllint -d "{extends: relaxed, rules: {line-length: {max: 140}}}" docker-compose.yml .github/
 
-  # 2. Сборка и публикация Docker-образов в GitHub Container Registry (GHCR)
+  # 2. Сборка и публикация Docker-образов (frontend из корня и api из ./api) в GHCR
   build-and-push:
-    name: Build & Push Docker Images
-    needs: validate-iac
+    name: Build & Push (${{ matrix.service }})
+    needs: validate-config
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -59,7 +43,11 @@ jobs:
 
     strategy:
       matrix:
-        service: [ frontend, backend ]
+        include:
+          - service: frontend
+            context: .
+          - service: api
+            context: ./api
 
     steps:
       - name: Checkout repository
@@ -75,7 +63,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Extract metadata (tags, labels) for Docker
+      - name: Extract metadata (tags, labels)
         id: meta
         uses: docker/metadata-action@v5
         with:
@@ -85,10 +73,10 @@ jobs:
             type=raw,value=latest,enable={{is_default_branch}}
 
       - name: Build and push ${{ matrix.service }} image
-        if: hashFiles(format('{0}/Dockerfile', matrix.service)) != ''
+        if: hashFiles(format('{0}/Dockerfile', matrix.context)) != ''
         uses: docker/build-push-action@v6
         with:
-          context: ./${{ matrix.service }}
+          context: ${{ matrix.context }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
