@@ -1,177 +1,100 @@
-from flask import Flask, jsonify, redirect, url_for
+from flask import Flask, jsonify, redirect, url_for, request, session
 import redis, socket, shutil, time, os
 
 app = Flask(__name__)
+app.secret_key = "maks-devops-ultra-secret-2026"
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
 r = redis.Redis(host='redis', port=6379, decode_responses=True)
 START_TIME = time.time()
 
-def get_sys_metrics():
-    load1, load5, load15 = os.getloadavg()
-    cpu_cores = os.cpu_count() or 1
-    cpu_pct = round(min((load1 / cpu_cores) * 100, 100.0), 1)
-    mem_total = mem_avail = 1
-    with open('/proc/meminfo') as f:
-        for line in f:
-            if line.startswith('MemTotal:'):
-                mem_total = int(line.split()[1]) * 1024
-            elif line.startswith('MemAvailable:'):
-                mem_avail = int(line.split()[1]) * 1024
-    mem_used = mem_total - mem_avail
-    mem_pct = round((mem_used / mem_total) * 100, 1)
-    disk = shutil.disk_usage('/')
-    disk_pct = round((disk.used / disk.total) * 100, 1)
-    return cpu_pct, load1, cpu_cores, mem_pct, mem_used, mem_total, disk_pct, disk.free, disk.total
+def get_metrics():
+    l1, _, _ = os.getloadavg()
+    cores = os.cpu_count() or 1
+    cpu = round(min((l1 / cores) * 100, 100.0), 1)
+    mt = ma = 1
+    for line in open('/proc/meminfo'):
+        if line.startswith('MemTotal:'): mt = int(line.split()[1]) * 1024
+        elif line.startswith('MemAvailable:'): ma = int(line.split()[1]) * 1024
+    mpct = round(((mt - ma) / mt) * 100, 1)
+    d = shutil.disk_usage('/')
+    dpct = round((d.used / d.total) * 100, 1)
+    return cpu, l1, cores, mpct, round((mt-ma)/1024**3, 2), round(mt/1024**3, 2), dpct, round(d.free/1024**3, 1), round(d.total/1024**3, 1)
 
 @app.route('/')
 def index():
     hits = r.incr('hits')
-    return f"""
-    <html><head><meta charset="UTF-8"><title>Maks 3-Tier DevOps</title></head>
-    <body style="background:#0b0f19;color:#00ffcc;font-family:monospace;text-align:center;padding-top:8%;">
+    return f"""<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Maks DevOps</title></head>
+    <body style="background:#0b0f19;color:#00ffcc;font-family:monospace;text-align:center;padding:10% 15px;">
       <h1>🚀 MAKS 3-TIER CLUSTER: v3.2 ONLINE</h1>
-      <h2>Счётчик запросов из Redis: <span style="color:#ff66cc;">{hits}</span></h2>
-      <p>Обработано контейнером: <b>{socket.gethostname()}</b></p>
-      <p style="color:#8899aa;">Стек: Client -> Tuna HTTPS -> Nginx WAF (5r/s) -> Flask API -> Redis DB</p>
-      <div style="margin-top:25px;">
-        <span style="border:1px solid #00ffcc;padding:6px 14px;border-radius:6px;font-size:13px;">
-          🛡️ РЕЖИМ: PUBLIC GUEST (READ-ONLY)
-        </span>
-      </div>
-      <p style="margin-top:30px;font-size:13px;">
-        <a href="/health" style="color:#66aaff;margin-right:15px;">[Healthcheck JSON]</a>
-        <a href="/admin" style="color:#ffaa00;">[🎛️ DevOps Control Center]</a>
-      </p>
-    </body></html>
-    """
+      <h2>Счётчик из Redis: <span style="color:#ff66cc;">{hits}</span></h2>
+      <p>Узел: <b>{socket.gethostname()}</b></p>
+      <div style="margin:20px 0;"><span style="border:1px solid #00ffcc;padding:6px 12px;border-radius:6px;">🛡️ PUBLIC GUEST (READ-ONLY)</span></div>
+      <p><a href="/health" style="color:#66aaff;margin-right:15px;">[Healthcheck]</a><a href="/admin" style="color:#ffaa00;">[🎛️ Control Center]</a></p>
+    </body></html>"""
 
 @app.route('/health')
 def health():
-    try:
-        r.ping()
-        return jsonify(
-            status="healthy",
-            version="v3.2",
-            service="maks-api",
-            redis="connected",
-            uptime_sec=int(time.time() - START_TIME),
-            container=socket.gethostname()
-        ), 200
-    except Exception as e:
-        return jsonify(status="unhealthy", error=str(e)), 503
+    r.ping()
+    return jsonify(status="healthy", version="v3.2", redis="connected", uptime=int(time.time()-START_TIME))
+
+@app.route('/admin/login', methods=['GET', 'POST'])
+def admin_login():
+    err = ""
+    if request.method == 'POST':
+        if request.form.get('u','').strip().lower() == 'admin' and request.form.get('p','').strip() == 'СВОЙ_НОВЫЙ_ПАРОЛЬ':
+            session['ok'] = True
+            return redirect('/admin')
+        err = "<p style='color:#ff4d6d;'>❌ Неверный логин или пароль</p>"
+    return f"""<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Login</title></head>
+    <body style="background:#090d16;color:#fff;font-family:monospace;display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0;padding:15px;">
+      <form method="post" style="background:#111827;border:1px solid #1f2937;border-radius:12px;padding:25px;width:100%;max-width:320px;text-align:center;">
+        <h2 style="color:#00ffcc;margin-top:0;">🔐 ADMIN LOGIN</h2>{err}
+        <input name="u" placeholder="Логин" autocapitalize="none" required style="width:100%;box-sizing:border-box;padding:12px;margin-bottom:12px;border-radius:6px;border:1px solid #334155;background:#0f172a;color:#fff;font-size:15px;">
+        <input name="p" type="password" placeholder="Пароль" required style="width:100%;box-sizing:border-box;padding:12px;margin-bottom:16px;border-radius:6px;border:1px solid #334155;background:#0f172a;color:#fff;font-size:15px;">
+        <button type="submit" style="width:100%;padding:12px;border:none;border-radius:6px;background:#00ffcc;color:#000;font-weight:bold;font-size:15px;">Войти →</button>
+      </form>
+    </body></html>"""
+
+@app.route('/admin/logout')
+def admin_logout():
+    session.clear()
+    return redirect('/')
 
 @app.route('/admin')
 def admin_panel():
+    if not session.get('ok'): return redirect('/admin/login')
     hits = r.get('hits') or 0
-    r_info = r.info()
-    used_mem = r_info.get('used_memory_human', 'N/A')
-    r_clients = r_info.get('connected_clients', 1)
-    r_uptime = r_info.get('uptime_in_seconds', 0)
-
-    cpu_pct, load1, cpu_cores, mem_pct, mem_used, mem_total, disk_pct, disk_free, disk_total = get_sys_metrics()
-    api_uptime = int(time.time() - START_TIME)
-
-    return f"""
-    <html>
-    <head>
-      <meta charset="UTF-8">
-      <meta http-equiv="refresh" content="5">
-      <title>DevOps Control Center | Maks Cluster</title>
-      <style>
-        body {{ background:#090d16; color:#e2e8f0; font-family:monospace; margin:0; padding:25px; }}
-        .header {{ display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #1e293b; padding-bottom:15px; margin-bottom:25px; }}
-        .grid {{ display:grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap:18px; margin-bottom:25px; }}
-        .card {{ background:#111827; border:1px solid #1f2937; border-radius:10px; padding:18px; }}
-        .card h3 {{ margin:0 0 12px 0; color:#38bdf8; font-size:15px; }}
-        .val {{ font-size:24px; font-weight:bold; color:#00ffcc; }}
-        .sub {{ font-size:12px; color:#94a3b8; margin-top:6px; }}
-        .bar-bg {{ background:#1e293b; height:8px; border-radius:4px; margin-top:10px; overflow:hidden; }}
-        .bar-fill {{ background:linear-gradient(90deg, #00ffcc, #38bdf8); height:100%; }}
-        .btn {{ border:none; padding:11px 18px; border-radius:6px; font-family:monospace; font-size:13px; cursor:pointer; font-weight:bold; margin-right:10px; }}
-        .btn-red {{ background:#e11d48; color:white; }}
-        .btn-green {{ background:#059669; color:white; }}
-        .badge {{ background:#064e3b; color:#34d399; padding:4px 10px; border-radius:12px; font-size:12px; }}
-        table {{ width:100%; border-collapse:collapse; margin-top:10px; font-size:13px; }}
-        th, td {{ text-align:left; padding:10px; border-bottom:1px solid #1e293b; }}
-        th {{ color:#94a3b8; }}
-      </style>
-    </head>
+    ri = r.info()
+    cpu, l1, cores, mpct, mu, mt, dpct, df, dt = get_metrics()
+    return f"""<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="5"><title>Control Center</title>
+    <style>body{{background:#090d16;color:#e2e8f0;font-family:monospace;padding:16px;margin:0}}.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:18px 0}}.card{{background:#111827;border:1px solid #1f2937;border-radius:10px;padding:15px}}.val{{font-size:22px;font-weight:bold;color:#00ffcc}}.sub{{font-size:12px;color:#94a3b8;margin-top:5px}}.btn{{width:100%;padding:12px;border:none;border-radius:6px;font-family:monospace;font-weight:bold;margin-bottom:10px;cursor:pointer}}</style></head>
     <body>
-      <div class="header">
-        <div>
-          <h1 style="margin:0;color:#00ffcc;">🎛️ MAKS DEVOPS CONTROL CENTER <span style="font-size:14px;color:#fbbf24;">v3.2</span></h1>
-          <div class="sub">Автообновление каждые 5 сек • Защищено HTTP Basic Auth</div>
-        </div>
-        <div><span class="badge">● CLUSTER HEALTHY</span></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #1e293b;padding-bottom:12px;">
+        <b style="color:#00ffcc;font-size:16px;">🎛️ CONTROL CENTER v3.2</b>
+        <a href="/admin/logout" style="color:#f87171;text-decoration:none;">[Выйти]</a>
       </div>
-
       <div class="grid">
-        <div class="card">
-          <h3>⚡ ЗАГРУЗКА CPU</h3>
-          <div class="val">{cpu_pct}%</div>
-          <div class="bar-bg"><div class="bar-fill" style="width:{cpu_pct}%;"></div></div>
-          <div class="sub">Load Avg (1m): {round(load1, 2)} • Ядер: {cpu_cores}</div>
-        </div>
-
-        <div class="card">
-          <h3>🧠 ОПЕРАТИВНАЯ ПАМЯТЬ (RAM)</h3>
-          <div class="val">{mem_pct}%</div>
-          <div class="bar-bg"><div class="bar-fill" style="width:{mem_pct}%;"></div></div>
-          <div class="sub">{round(mem_used / 1024**3, 2)} ГБ / {round(mem_total / 1024**3, 2)} ГБ</div>
-        </div>
-
-        <div class="card">
-          <h3>💾 ДИСКОВОЕ ПРОСТРАНСТВО (/)</h3>
-          <div class="val">{disk_pct}%</div>
-          <div class="bar-bg"><div class="bar-fill" style="width:{disk_pct}%;"></div></div>
-          <div class="sub">Свободно: {round(disk_free / 1024**3, 1)} ГБ из {round(disk_total / 1024**3, 1)} ГБ</div>
-        </div>
-
-        <div class="card">
-          <h3>🗄️ REDIS DATA TIER</h3>
-          <div class="val" style="color:#ff66cc;">{hits} <span style="font-size:14px;color:#94a3b8;">хитов</span></div>
-          <div class="sub">Память: {used_mem} • Клиентов: {r_clients} • Аптайм: {r_uptime}с</div>
-        </div>
+        <div class="card"><div>⚡ CPU</div><div class="val">{cpu}%</div><div class="sub">Load: {round(l1,2)} • Ядер: {cores}</div></div>
+        <div class="card"><div>🧠 RAM</div><div class="val">{mpct}%</div><div class="sub">{mu} / {mt} ГБ</div></div>
+        <div class="card"><div>💾 ДИСК</div><div class="val">{dpct}%</div><div class="sub">Свободно {df} / {dt} ГБ</div></div>
+        <div class="card"><div>🗄️ REDIS</div><div class="val" style="color:#ff66cc;">{hits} хитов</div><div class="sub">Память: {ri.get('used_memory_human')} • Аптайм: {ri.get('uptime_in_seconds')}с</div></div>
       </div>
-
-      <div class="card" style="margin-bottom:25px;">
-        <h3>🐳 УЗЛЫ КЛАСТЕРА (3-TIER ARCHITECTURE)</h3>
-        <table>
-          <tr><th>Сервис</th><th>Контейнер</th><th>Роль / Порт</th><th>Статус</th></tr>
-          <tr><td><b>Web Edge</b></td><td>maks-web</td><td>Nginx Reverse Proxy + WAF (:80)</td><td><span class="badge">ONLINE</span></td></tr>
-          <tr><td><b>App Logic</b></td><td>{socket.gethostname()}</td><td>Python Flask API (:5000) • Аптайм {api_uptime}с</td><td><span class="badge">ONLINE</span></td></tr>
-          <tr><td><b>Data Store</b></td><td>maks-redis</td><td>Redis In-Memory DB (:6379)</td><td><span class="badge">ONLINE</span></td></tr>
-        </table>
-      </div>
-
       <div class="card">
-        <h3>🛠️ УПРАВЛЕНИЕ КЛАСТЕРОМ</h3>
-        <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;">
-          <form action="/admin/backup" method="post" style="margin:0;">
-            <button type="submit" class="btn btn-green">💾 Сделать снимок Redis (BGSAVE)</button>
-          </form>
-          <form action="/admin/reset" method="post" style="margin:0;">
-            <button type="submit" class="btn btn-red">♻️ Сбросить счётчик хитов (RESET)</button>
-          </form>
-          <a href="/health" target="_blank" style="color:#38bdf8;padding:11px 15px;text-decoration:none;">📊 Открыть JSON Healthcheck</a>
-          <a href="/" style="color:#00ffcc;padding:11px 15px;text-decoration:none;">← На публичную витрину</a>
-        </div>
+        <form action="/admin/backup" method="post"><button class="btn" style="background:#059669;color:#fff;">💾 Сделать снимок Redis (BGSAVE)</button></form>
+        <form action="/admin/reset" method="post"><button class="btn" style="background:#e11d48;color:#fff;">♻️ Сбросить счётчик хитов</button></form>
+        <div style="text-align:center;margin-top:8px;"><a href="/" style="color:#00ffcc;">← На главную витрину</a></div>
       </div>
-    </body>
-    </html>
-    """
+    </body></html>"""
 
 @app.route('/admin/reset', methods=['POST'])
 def admin_reset():
-    r.set('hits', 0)
-    return redirect(url_for('admin_panel'))
+    if session.get('ok'): r.set('hits', 0)
+    return redirect('/admin')
 
 @app.route('/admin/backup', methods=['POST'])
 def admin_backup():
-    try:
-        r.bgsave()
-    except Exception:
-        pass
-    return redirect(url_for('admin_panel'))
+    if session.get('ok'): r.bgsave()
+    return redirect('/admin')
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000)

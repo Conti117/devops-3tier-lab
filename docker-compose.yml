@@ -6,15 +6,16 @@ services:
       - "80:80"
     volumes:
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro,Z
-      - ./nginx/.htpasswd:/etc/nginx/conf.d/.htpasswd:ro,Z
     depends_on:
       - api
     restart: unless-stopped
 
   api:
     build: ./api
-    image: localhost/maks-devops-api:v3.1
+    image: localhost/maks-devops-api:v3.2
     container_name: maks-api
+    env_file:
+      - .env
     depends_on:
       - redis
     restart: unless-stopped
