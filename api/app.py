@@ -42,7 +42,11 @@ def admin_login():
     if not request.host.startswith(("192.168.", "127.0.0.1")): return "Forbidden", 403
     err = ""
     if request.method == 'POST':
-        if request.form.get('u','').strip().lower() == os.environ.get('ADMIN_USER','admin') and request.form.get('p','').strip() == 'СВОЙ_НОВЫЙ_ПАРОЛЬ':
+        u_in = request.form.get('u', '').strip().lower()
+        p_in = request.form.get('p', '').strip()
+        u_env = os.environ.get('ADMIN_USER', 'admin').strip().lower()
+        p_env = os.environ.get('ADMIN_PASS', '').strip()
+        if p_env and u_in == u_env and p_in == p_env:
             session['ok'] = True
             return redirect('/admin')
         err = "<p style='color:#ff4d6d;'>❌ Неверный логин или пароль</p>"
