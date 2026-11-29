@@ -47,7 +47,7 @@ def admin_login():
         u_env = os.environ.get('ADMIN_USER', 'admin').strip().lower()
         p_env = os.environ.get('ADMIN_PASS', '').strip()
         if p_env and u_in == u_env and p_in == p_env:
-            session['ok'] = True
+            session.permanent = True; session['ok'] = True
             return redirect('/admin')
         err = "<p style='color:#ff4d6d;'>❌ Неверный логин или пароль</p>"
     return f"""<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Login</title></head>
@@ -72,7 +72,7 @@ def admin_panel():
     hits = r.get('hits') or 0
     ri = r.info()
     cpu, l1, cores, mpct, mu, mt, dpct, df, dt = get_metrics()
-    return f"""<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="5"><title>Control Center</title>
+    return f"""<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="15"><title>Control Center</title>
     <style>body{{background:#090d16;color:#e2e8f0;font-family:monospace;padding:16px;margin:0}}.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:18px 0}}.card{{background:#111827;border:1px solid #1f2937;border-radius:10px;padding:15px}}.val{{font-size:22px;font-weight:bold;color:#00ffcc}}.sub{{font-size:12px;color:#94a3b8;margin-top:5px}}.btn{{width:100%;padding:12px;border:none;border-radius:6px;font-family:monospace;font-weight:bold;margin-bottom:10px;cursor:pointer}}</style></head>
     <body>
       <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #1e293b;padding-bottom:12px;">
