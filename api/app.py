@@ -1,9 +1,26 @@
 from flask import Flask, jsonify, redirect, url_for
-import redis, socket, psutil, time, os
+import redis, socket, shutil, time, os
 
 app = Flask(__name__)
 r = redis.Redis(host='redis', port=6379, decode_responses=True)
 START_TIME = time.time()
+
+def get_sys_metrics():
+    load1, load5, load15 = os.getloadavg()
+    cpu_cores = os.cpu_count() or 1
+    cpu_pct = round(min((load1 / cpu_cores) * 100, 100.0), 1)
+    mem_total = mem_avail = 1
+    with open('/proc/meminfo') as f:
+        for line in f:
+            if line.startswith('MemTotal:'):
+                mem_total = int(line.split()[1]) * 1024
+            elif line.startswith('MemAvailable:'):
+                mem_avail = int(line.split()[1]) * 1024
+    mem_used = mem_total - mem_avail
+    mem_pct = round((mem_used / mem_total) * 100, 1)
+    disk = shutil.disk_usage('/')
+    disk_pct = round((disk.used / disk.total) * 100, 1)
+    return cpu_pct, load1, cpu_cores, mem_pct, mem_used, mem_total, disk_pct, disk.free, disk.total
 
 @app.route('/')
 def index():
@@ -49,11 +66,8 @@ def admin_panel():
     used_mem = r_info.get('used_memory_human', 'N/A')
     r_clients = r_info.get('connected_clients', 1)
     r_uptime = r_info.get('uptime_in_seconds', 0)
-    last_save = r_info.get('rdb_last_save_time', 0)
 
-    cpu_pct = psutil.cpu_percent(interval=0.2)
-    mem = psutil.virtual_memory()
-    disk = psutil.disk_usage('/')
+    cpu_pct, load1, cpu_cores, mem_pct, mem_used, mem_total, disk_pct, disk_free, disk_total = get_sys_metrics()
     api_uptime = int(time.time() - START_TIME)
 
     return f"""
@@ -65,7 +79,7 @@ def admin_panel():
       <style>
         body {{ background:#090d16; color:#e2e8f0; font-family:monospace; margin:0; padding:25px; }}
         .header {{ display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #1e293b; padding-bottom:15px; margin-bottom:25px; }}
-        .grid {{ display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap:18px; margin-bottom:25px; }}
+        .grid {{ display:grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap:18px; margin-bottom:25px; }}
         .card {{ background:#111827; border:1px solid #1f2937; border-radius:10px; padding:18px; }}
         .card h3 {{ margin:0 0 12px 0; color:#38bdf8; font-size:15px; }}
         .val {{ font-size:24px; font-weight:bold; color:#00ffcc; }}
@@ -94,22 +108,22 @@ def admin_panel():
         <div class="card">
           <h3>⚡ ЗАГРУЗКА CPU</h3>
           <div class="val">{cpu_pct}%</div>
-          <div class="bar-bg"><div class="bar-fill" style="width:{min(cpu_pct, 100)}%;"></div></div>
-          <div class="sub">Ядер доступно: {psutil.cpu_count()}</div>
+          <div class="bar-bg"><div class="bar-fill" style="width:{cpu_pct}%;"></div></div>
+          <div class="sub">Load Avg (1m): {round(load1, 2)} • Ядер: {cpu_cores}</div>
         </div>
 
         <div class="card">
           <h3>🧠 ОПЕРАТИВНАЯ ПАМЯТЬ (RAM)</h3>
-          <div class="val">{mem.percent}%</div>
-          <div class="bar-bg"><div class="bar-fill" style="width:{mem.percent}%;"></div></div>
-          <div class="sub">{round(mem.used / 1024**3, 2)} ГБ / {round(mem.total / 1024**3, 2)} ГБ</div>
+          <div class="val">{mem_pct}%</div>
+          <div class="bar-bg"><div class="bar-fill" style="width:{mem_pct}%;"></div></div>
+          <div class="sub">{round(mem_used / 1024**3, 2)} ГБ / {round(mem_total / 1024**3, 2)} ГБ</div>
         </div>
 
         <div class="card">
           <h3>💾 ДИСКОВОЕ ПРОСТРАНСТВО (/)</h3>
-          <div class="val">{disk.percent}%</div>
-          <div class="bar-bg"><div class="bar-fill" style="width:{disk.percent}%;"></div></div>
-          <div class="sub">Свободно: {round(disk.free / 1024**3, 1)} ГБ из {round(disk.total / 1024**3, 1)} ГБ</div>
+          <div class="val">{disk_pct}%</div>
+          <div class="bar-bg"><div class="bar-fill" style="width:{disk_pct}%;"></div></div>
+          <div class="sub">Свободно: {round(disk_free / 1024**3, 1)} ГБ из {round(disk_total / 1024**3, 1)} ГБ</div>
         </div>
 
         <div class="card">
