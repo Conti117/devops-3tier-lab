@@ -15,7 +15,8 @@ services:
     image: localhost/maks-devops-api:v3.2
     container_name: maks-api
     env_file:
-      - .env
+      - path: .env
+        required: false
     depends_on:
       - redis
     restart: unless-stopped
