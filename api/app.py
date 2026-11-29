@@ -29,7 +29,7 @@ def index():
       <h2>Счётчик из Redis: <span style="color:#ff66cc;">{hits}</span></h2>
       <p>Узел: <b>{socket.gethostname()}</b></p>
       <div style="margin:20px 0;"><span style="border:1px solid #00ffcc;padding:6px 12px;border-radius:6px;">🛡️ PUBLIC GUEST (READ-ONLY)</span></div>
-      <p><a href="/health" style="color:#66aaff;margin-right:15px;">[Healthcheck]</a><a href="/admin" style="color:#ffaa00;">[🎛️ Control Center]</a></p>
+      <p><a href="/health" style="color:#66aaff;margin-right:15px;">[Healthcheck]</a></p>
     </body></html>"""
 
 @app.route('/health')
