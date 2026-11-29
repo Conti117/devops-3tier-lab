@@ -20,7 +20,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Validate docker-compose.yml
-        run: docker compose config -q
+        run: cp -n .env.example .env && docker compose config -q
 
       - name: Setup Python & YAML Linter
         uses: actions/setup-python@v5
