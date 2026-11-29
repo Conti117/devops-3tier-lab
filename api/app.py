@@ -29,7 +29,7 @@ def index():
       <h2>Счётчик из Redis: <span style="color:#ff66cc;">{hits}</span></h2>
       <p>Узел: <b>{socket.gethostname()}</b></p>
       <div style="margin:20px 0;"><span style="border:1px solid #00ffcc;padding:6px 12px;border-radius:6px;">🛡️ PUBLIC GUEST (READ-ONLY)</span></div>
-      <p><a href="/health" style="color:#66aaff;margin-right:15px;">[Healthcheck]</a></p>
+      <p><a href="/health" style="color:#66aaff;margin-right:15px;">[Healthcheck]</a><a href="/admin" style="color:#ffaa00;margin-left:15px;">[🎛️ Control Center]</a></p>
     </body></html>"""
 
 @app.route('/health')
@@ -39,6 +39,7 @@ def health():
 
 @app.route('/admin/login', methods=['GET', 'POST'])
 def admin_login():
+    if not request.host.startswith(("192.168.", "127.0.0.1")): return "Forbidden", 403
     err = ""
     if request.method == 'POST':
         if request.form.get('u','').strip().lower() == 'admin' and request.form.get('p','').strip() == 'СВОЙ_НОВЫЙ_ПАРОЛЬ':
@@ -62,6 +63,7 @@ def admin_logout():
 
 @app.route('/admin')
 def admin_panel():
+    if not request.host.startswith(("192.168.", "127.0.0.1")): return "Forbidden", 403
     if not session.get('ok'): return redirect('/admin/login')
     hits = r.get('hits') or 0
     ri = r.info()
