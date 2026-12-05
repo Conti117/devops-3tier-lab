@@ -1,14 +1,13 @@
-# 🚀 Maks 3-Tier DevOps Cluster (`v3.2`)
+# 🚀 Maks 3-Tier DevOps Cluster (`v3.3`)
 
 Отказоустойчивый трёхзвенный веб-кластер на базе **РЕД ОС** и **Rootless Podman / Docker** с многопоточным WSGI-бэкендом (**Gunicorn**), разделением ролей доступа (Public Guest / Admin), защитой от флуда (Rate Limiting), автоматическим восстановлением после перезагрузки и проактивным мониторингом через **Zabbix 7.0 + Telegram Webhook**.
 
 ## 🏗 Архитектура стека
-```text
-Client (HTTPS) ──▶ Reverse Tunnel ──▶ Nginx Reverse Proxy (:80)
-                                          ├── GET /        ──▶ Rate Limit (5r/s) ──▶ Gunicorn WSGI (2w×2t, :5000) ──▶ Redis DB (:6379)
-                                          ├── GET /health  ──▶ Healthcheck Endpoint ◀── Zabbix 7.0 HTTP Agent ──▶ Telegram Alerts
-                                          └── /admin       ──▶ HTTP Basic Auth ──▶ Admin Control Panel
-```
+
+    Client (HTTPS) ──▶ Reverse Tunnel ──▶ Nginx Reverse Proxy (:80)
+                                              ├── GET /        ──▶ Rate Limit (5r/s) ──▶ Gunicorn WSGI (2w×2t, :5000) ──▶ Redis DB (:6379)
+                                              ├── GET /health  ──▶ Healthcheck Endpoint ◀── Zabbix 7.0 HTTP Agent ──▶ Telegram Alerts
+                                              └── /admin       ──▶ HTTP Basic Auth ──▶ Admin Control Panel
 
 ## 🛡️ Безопасность и DevOps-практики
 * **Production WSGI Backend:** `maks-api` переведён с однопоточного dev-сервера Flask на многопоточный **Gunicorn** (`2 workers × 2 gthread`, `--access-logfile -` в `stdout`).
@@ -22,10 +21,9 @@ Client (HTTPS) ──▶ Reverse Tunnel ──▶ Nginx Reverse Proxy (:80)
 * **Observability & Alerting:** эндпоинт `/health` под постоянным контролем **Zabbix 7.0** (`HTTP agent` + триггер `nodata`), мгновенные уведомления об инцидентах через нативный **Telegram Webhook** (принцип KISS без лишних промежуточных ботов), резервное копирование и CI/CD пайплайн.
 
 ## ⚡ Быстрый запуск
-```bash
-# Создание файла паролей для админ-панели /admin
-python3 -c 'import crypt; print("admin:" + crypt.crypt("YourStrongPassword", crypt.mksalt(crypt.METHOD_SHA512)))' > nginx/.htpasswd
 
-# Сборка и запуск кластера
-docker compose up -d --build
-```
+    # Создание файла паролей для админ-панели /admin
+    python3 -c 'import crypt; print("admin:" + crypt.crypt("YourStrongPassword", crypt.mksalt(crypt.METHOD_SHA512)))' > nginx/.htpasswd
+
+    # Сборка и запуск кластера
+    docker compose up -d --build
