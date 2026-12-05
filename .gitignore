@@ -1,3 +1,11 @@
-backups/
-nginx/.htpasswd
 .env
+backups/*.rdb
+backups/*.dump
+backups/*.gz
+*.log
+__pycache__/
+*.pyc
+nginx/.htpasswd
+backups/*.rdb
+backups/*.dump
+backups/*.gz
