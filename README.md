@@ -1,16 +1,17 @@
-# 🚀 Maks 3-Tier DevOps Cluster (`v3.1`)
+# 🚀 Maks 3-Tier DevOps Cluster (`v3.2`)
 
-Отказоустойчивый трёхзвенный веб-кластер на базе **РЕД ОС** и **Rootless Podman** с разделением ролей доступа (Public Guest / Admin), защитой от флуда (Rate Limiting), автоматическим восстановлением после перезагрузки и безопасным HTTPS-туннелем.
+Отказоустойчивый трёхзвенный веб-кластер на базе **РЕД ОС** и **Rootless Podman / Docker** с многопоточным WSGI-бэкендом (**Gunicorn**), разделением ролей доступа (Public Guest / Admin), защитой от флуда (Rate Limiting), автоматическим восстановлением после перезагрузки и проактивным мониторингом через **Zabbix 7.0 + Telegram Webhook**.
 
 ## 🏗 Архитектура стека
 ```text
 Client (HTTPS) ──▶ Reverse Tunnel ──▶ Nginx Reverse Proxy (:80)
-                                          ├── GET /        ──▶ Rate Limit (5r/s) ──▶ Flask API (:5000) ──▶ Redis DB (:6379)
-                                          ├── GET /health  ──▶ Healthcheck JSON
+                                          ├── GET /        ──▶ Rate Limit (5r/s) ──▶ Gunicorn WSGI (2w×2t, :5000) ──▶ Redis DB (:6379)
+                                          ├── GET /health  ──▶ Healthcheck Endpoint ◀── Zabbix 7.0 HTTP Agent ──▶ Telegram Alerts
                                           └── /admin       ──▶ HTTP Basic Auth ──▶ Admin Control Panel
 ```
 
 ## 🛡️ Безопасность и DevOps-практики
+* **Production WSGI Backend:** `maks-api` переведён с однопоточного dev-сервера Flask на многопоточный **Gunicorn** (`2 workers × 2 gthread`, `--access-logfile -` в `stdout`).
 * **Rootless / Daemonless Containers:** запуск под непривилегированным пользователем `admin` (без прав `sudo`) с SELinux-изоляцией томов (`:ro,Z`).
 * **Auto-Recovery:** политика `restart: unless-stopped` + пользовательский `systemd` сервис (`podman-restart.service` + `enable-linger`) для автоматического старта кластера после перезагрузки ОС без входа пользователя.
 * **Nginx Hardening & RBAC:**
@@ -18,7 +19,7 @@ Client (HTTPS) ──▶ Reverse Tunnel ──▶ Nginx Reverse Proxy (:80)
   * Защита от L7-флуда и накрутки (`limit_req_zone` — `5r/s`, статус `429`).
   * Скрытие версии веб-сервера (`server_tokens off`) и заголовки безопасности (`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`).
   * Закрытая паролем админ-зона `/admin` (`HTTP Basic Auth`, `.htpasswd` исключён из Git).
-* **Observability & Backups:** эндпоинт `/health` для мониторинга связности API ↔ Redis, резервное копирование данных и CI/CD пайплайн.
+* **Observability & Alerting:** эндпоинт `/health` под постоянным контролем **Zabbix 7.0** (`HTTP agent` + триггер `nodata`), мгновенные уведомления об инцидентах через нативный **Telegram Webhook** (принцип KISS без лишних промежуточных ботов), резервное копирование и CI/CD пайплайн.
 
 ## ⚡ Быстрый запуск
 ```bash
