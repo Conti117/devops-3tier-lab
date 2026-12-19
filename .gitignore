@@ -9,3 +9,7 @@ nginx/.htpasswd
 backups/*.rdb
 backups/*.dump
 backups/*.gz
+
+# Vim swap files
+*.swp
+*.swo
